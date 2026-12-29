@@ -118,6 +118,25 @@ fn skips_nested_node_modules_in_monorepo() {
 }
 
 #[test]
+fn outer_artifact_does_not_hide_other_kinds_below_it() {
+    let temp = tmpdir();
+    let code = temp.path().join("code");
+    let api = code.join("api");
+    for dir in [
+        code.join("__pycache__"),
+        code.join("web").join("node_modules"),
+        api.join("target"),
+    ] {
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("file"), "x").unwrap();
+    }
+    fs::write(api.join("Cargo.toml"), "[package]\nname = \"api\"").unwrap();
+
+    let result = scan::run(&test_config(temp.path().to_path_buf()));
+    assert_eq!(project_entries(&result).len(), 3);
+}
+
+#[test]
 fn detects_python_venv() {
     let temp = tmpdir();
     let project = temp.path().join("my-python-project");
