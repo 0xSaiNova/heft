@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- `--include-caution` and `--include-volumes` flags on `heft clean`
+
+### Changed
+- `heft clean --yes` only deletes disposable and rebuildable items
+- `heft clean` skips Docker volumes by default
+
+### Fixed
+- Deletion paths containing `..` could escape the home directory check
+- Artifacts below another project were missing from scans
+- `heft audit` labeled files inside build folders as Other and skipped hidden folders
+- `[staleness]` without `brackets` made the whole config file fail to load
+- `~` was not expanded in `roots` and `protected_paths`
+- Bare `heft` ignored `--json` and the configured `roots`
+- Caches directly under home were always marked active
+
 ## [0.7.0] - 2026-03-15
 
 ### Added

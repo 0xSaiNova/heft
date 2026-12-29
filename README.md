@@ -58,9 +58,9 @@ heft report --id 3            # view a specific snapshot
 
 ## Safety
 
-Active projects are protected by default. heft checks git recency, file modification times, and running processes before recommending anything for cleanup. Each entry gets a safety tier (disposable, rebuildable, caution, or user data) and only the safe tiers are eligible for automatic cleanup.
+Active projects are protected by default. heft checks git recency, file modification times, and running processes before recommending anything for cleanup. Each entry gets a safety tier (disposable, rebuildable, caution, or user data) and only the safe tiers are eligible for automatic cleanup. `heft clean` leaves Docker volumes alone unless you pass `--include-volumes`.
 
-Every deletion path is validated: must be absolute, must be under your home directory, symlinks are never followed. Nothing happens without your confirmation unless you pass `--yes` or `--auto`.
+Every deletion path is validated: must be absolute, must be under your home or temp directory, symlinks are never followed. Nothing happens without your confirmation unless you pass `--yes` or `--auto`.
 
 ## Config
 
@@ -87,7 +87,9 @@ window = "7d"
 ```bash
 heft scan --json | jq '.entries[] | select(.size_bytes > 1073741824)'
 heft scan --progressive       # stream results as detectors finish
-heft clean --yes              # skip all prompts
+heft clean --yes              # skip all prompts, safe tiers only
+heft clean --yes --include-caution   # also uncommitted or non-git projects, Docker, IDE data
+heft clean --yes --include-volumes   # also Docker volumes
 heft --auto --min-size 500MB  # auto clean stale items above 500 MB
 heft audit --export csv       # export full audit to csv
 ```
