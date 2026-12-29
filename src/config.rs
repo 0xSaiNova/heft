@@ -6,7 +6,7 @@ use directories::BaseDirs;
 use serde::Deserialize;
 
 use crate::activity::ActivityConfig;
-use crate::cli::{CleanArgs, ScanArgs};
+use crate::cli::{CleanArgs, Cli, ScanArgs};
 use crate::platform::{self, Platform};
 
 // ---------------------------------------------------------------------------
@@ -239,15 +239,15 @@ impl Config {
         !self.disabled_detectors.contains(name)
     }
 
-    pub fn from_bare_cli(roots: Option<Vec<PathBuf>>) -> Self {
+    pub fn from_bare_cli(cli: &Cli) -> Self {
         let file = load_file_config().unwrap_or_default();
         let platform = platform::detect();
-        let roots = resolve_roots(roots.as_deref(), file.scan.roots.as_deref());
+        let roots = resolve_roots(cli.root.as_deref(), file.scan.roots.as_deref());
         Config {
             roots,
             timeout: Duration::from_secs(file.scan.timeout.unwrap_or(30)),
             disabled_detectors: disabled_from_file(&file.detectors),
-            json_output: file.scan.json.unwrap_or(false),
+            json_output: cli.json || file.scan.json.unwrap_or(false),
             verbose: file.scan.verbose.unwrap_or(false),
             progressive: file.scan.progressive.unwrap_or(false),
             platform,
@@ -407,6 +407,12 @@ mod tests {
         let expand = |p: &str| expand_home(Path::new(p), Some(home));
         assert_eq!(expand("~/code"), home.join("code"));
         assert_eq!(expand("/srv/~/code"), PathBuf::from("/srv/~/code"));
+    }
+
+    #[test]
+    fn bare_json_flag_enables_json() {
+        let cli = <Cli as clap::Parser>::parse_from(["heft", "--json"]);
+        assert!(Config::from_bare_cli(&cli).json_output);
     }
 
     // ── disabled_from_file ──────────────────────────────────────────────────

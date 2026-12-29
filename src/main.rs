@@ -146,7 +146,7 @@ fn main() {
 
     match cli.command {
         None => {
-            let config = Config::from_bare_cli(cli.root.clone());
+            let config = Config::from_bare_cli(&cli);
             heft::default::run_default(&cli, config);
         }
         Some(Command::Scan(args)) => {
