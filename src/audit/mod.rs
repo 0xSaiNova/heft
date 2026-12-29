@@ -116,7 +116,10 @@ pub fn run(config: &AuditConfig) -> AuditResult {
             None
         };
 
-        let walker = jwalk::WalkDir::new(root).follow_links(false).sort(true);
+        let walker = jwalk::WalkDir::new(root)
+            .skip_hidden(false)
+            .follow_links(false)
+            .sort(true);
 
         for entry in walker {
             match entry {

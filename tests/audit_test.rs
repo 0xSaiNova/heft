@@ -29,3 +29,16 @@ fn files_inside_artifact_dirs_count_as_dev_artifacts() {
         Some(&150)
     );
 }
+
+#[test]
+fn hidden_directories_are_counted() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cache = tmp.path().join(".npm");
+    fs::create_dir(&cache).unwrap();
+    fs::write(cache.join("blob"), [0; 100]).unwrap();
+
+    let result = audit_dir(tmp.path());
+
+    assert_eq!(result.file_count, 1);
+    assert_eq!(result.total_bytes, 100);
+}
