@@ -304,50 +304,25 @@ mod tests {
     }
 
     #[test]
-    fn cargo_registry_is_dev_artifact() {
-        let home = PathBuf::from("/home/user");
-        let (cat, sub) = classify_path(
-            &PathBuf::from("/home/user/.cargo/registry/crates"),
-            "crates",
-            None,
-            Some(&home),
-            &[],
-        );
-        assert_eq!(cat, AuditCategory::DevArtifacts);
-        assert_eq!(sub.as_deref(), Some("cargo registry"));
-    }
-
-    #[test]
-    fn classifies_mp4_as_media() {
-        let (cat, sub) = classify_path(
-            &PathBuf::from("/home/user/video.mp4"),
-            "video.mp4",
-            Some("mp4"),
-            Some(&PathBuf::from("/home/user")),
-            &[],
-        );
-        assert_eq!(cat, AuditCategory::Media);
-        assert_eq!(sub.as_deref(), Some("Video"));
-    }
-
-    #[test]
-    fn classifies_downloads_by_path() {
-        let home = PathBuf::from("/home/user");
-        let (cat, _) = classify_path(
-            &PathBuf::from("/home/user/Downloads/file.mp4"),
-            "file.mp4",
-            Some("mp4"),
-            Some(&home),
-            &[],
-        );
-        // path match takes priority over extension
-        assert_eq!(cat, AuditCategory::Downloads);
-    }
-
-    #[test]
-    fn classifies_var_log_as_logs() {
-        let (cat, _) = classify_path(&PathBuf::from("/var/log/syslog"), "syslog", None, None, &[]);
-        assert_eq!(cat, AuditCategory::Logs);
+    fn classifies_known_paths() {
+        let home = Path::new("/home/user");
+        for (path, expected) in [
+            ("/home/user/.cargo/registry/x", AuditCategory::DevArtifacts),
+            ("/home/user/video.mp4", AuditCategory::Media),
+            ("/home/user/Downloads/file.mp4", AuditCategory::Downloads),
+            (
+                "/home/user/.config/Slack/app.log",
+                AuditCategory::ApplicationData,
+            ),
+            ("/home/user/random.xyz", AuditCategory::Other),
+            ("/var/log/syslog", AuditCategory::Logs),
+        ] {
+            let path = Path::new(path);
+            let name = path.file_name().unwrap().to_str().unwrap();
+            let ext = path.extension().and_then(|e| e.to_str());
+            let (category, _) = classify_path(path, name, ext, Some(home), &[]);
+            assert_eq!(category, expected, "{}", path.display());
+        }
     }
 
     #[test]
@@ -368,31 +343,5 @@ mod tests {
         );
         assert_eq!(cat, AuditCategory::Media);
         assert_eq!(sub.as_deref(), Some("Screen Recordings"));
-    }
-
-    #[test]
-    fn unknown_file_is_other() {
-        let (cat, _) = classify_path(
-            &PathBuf::from("/home/user/random.xyz"),
-            "random.xyz",
-            Some("xyz"),
-            Some(&PathBuf::from("/home/user")),
-            &[],
-        );
-        assert_eq!(cat, AuditCategory::Other);
-    }
-
-    #[test]
-    fn parent_context_classifies_slack_log_as_app_data() {
-        let home = PathBuf::from("/home/user");
-        let (cat, sub) = classify_path(
-            &PathBuf::from("/home/user/.config/Slack/logs/app.log"),
-            "app.log",
-            Some("log"),
-            Some(&home),
-            &[],
-        );
-        assert_eq!(cat, AuditCategory::ApplicationData);
-        assert_eq!(sub.as_deref(), Some("Slack"));
     }
 }

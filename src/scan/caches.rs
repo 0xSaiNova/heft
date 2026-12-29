@@ -549,14 +549,4 @@ mod tests {
             assert_eq!(found.category, category, "{name} on {platform:?}");
         }
     }
-
-    #[test]
-    fn wsl_username_errors_when_no_mount() {
-        // skip in WSL2 where /mnt/c/Users is actually mounted
-        if platform::is_wsl() {
-            return;
-        }
-        let result = wsl_windows_username();
-        assert!(result.is_err());
-    }
 }

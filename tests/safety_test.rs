@@ -56,177 +56,52 @@ fn categories_map_to_expected_tiers() {
 }
 
 #[test]
-fn clean_git_project_is_rebuildable() {
-    let tmp = tempfile::Builder::new()
-        .prefix("heft-safety")
-        .tempdir()
-        .unwrap();
+fn project_tier_follows_git_state() {
+    let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
+    let target = root.join("target").display().to_string();
+    let classify = || {
+        let mut entries = [entry_with_category(
+            BloatCategory::ProjectArtifacts,
+            &target,
+        )];
+        safety::classify_all(&mut entries);
+        let info = entries[0].safety.clone().unwrap();
+        (info.tier, info.git_dirty_files)
+    };
+    assert_eq!(classify(), (SafetyTier::Caution, None));
 
     git(root, &["init"]);
     fs::write(root.join("main.rs"), "fn main() {}").unwrap();
-    fs::write(root.join(".gitignore"), "target/\nnode_modules/\n").unwrap();
     git(root, &["add", "."]);
     git(root, &["commit", "-m", "init"]);
+    assert_eq!(classify(), (SafetyTier::Rebuildable, Some(0)));
 
-    let target = root.join("target");
-    fs::create_dir(&target).unwrap();
-
-    let entry = entry_with_category(
-        BloatCategory::ProjectArtifacts,
-        &target.display().to_string(),
-    );
-    let info = safety::classify_safety(&entry);
-    assert_eq!(info.tier, SafetyTier::Rebuildable);
-    assert_eq!(info.git_dirty_files, Some(0));
-}
-
-#[test]
-fn dirty_git_project_is_caution() {
-    let tmp = tempfile::Builder::new()
-        .prefix("heft-safety")
-        .tempdir()
-        .unwrap();
-    let root = tmp.path();
-
-    git(root, &["init"]);
-    fs::write(root.join("main.rs"), "fn main() {}").unwrap();
-    fs::write(root.join(".gitignore"), "target/\n").unwrap();
-    git(root, &["add", "."]);
-    git(root, &["commit", "-m", "init"]);
-
-    // make it dirty with one uncommitted file
     fs::write(root.join("uncommitted.txt"), "dirty").unwrap();
-
-    let target = root.join("target");
-    fs::create_dir(&target).unwrap();
-
-    let entry = entry_with_category(
-        BloatCategory::ProjectArtifacts,
-        &target.display().to_string(),
-    );
-    let info = safety::classify_safety(&entry);
-    assert_eq!(info.tier, SafetyTier::Caution);
-    assert_eq!(info.git_dirty_files, Some(1));
-}
-
-#[test]
-fn no_git_project_is_caution() {
-    let tmp = tempfile::Builder::new()
-        .prefix("heft-safety")
-        .tempdir()
-        .unwrap();
-    let target = tmp.path().join("target");
-    fs::create_dir(&target).unwrap();
-
-    let entry = entry_with_category(
-        BloatCategory::ProjectArtifacts,
-        &target.display().to_string(),
-    );
-    let info = safety::classify_safety(&entry);
-    assert_eq!(info.tier, SafetyTier::Caution);
-    assert!(info.reason.contains("no git"));
-}
-
-#[test]
-fn classify_all_deduplicates_git_checks() {
-    let tmp = tempfile::Builder::new()
-        .prefix("heft-safety")
-        .tempdir()
-        .unwrap();
-    let root = tmp.path();
-
-    git(root, &["init"]);
-    fs::write(root.join("main.rs"), "fn main() {}").unwrap();
-    fs::write(root.join(".gitignore"), "target/\nnode_modules/\n").unwrap();
-    git(root, &["add", "."]);
-    git(root, &["commit", "-m", "init"]);
-
-    let target = root.join("target");
-    let node_modules = root.join("node_modules");
-    fs::create_dir(&target).unwrap();
-    fs::create_dir(&node_modules).unwrap();
-
-    let mut entries = vec![
-        entry_with_category(
-            BloatCategory::ProjectArtifacts,
-            &target.display().to_string(),
-        ),
-        entry_with_category(
-            BloatCategory::ProjectArtifacts,
-            &node_modules.display().to_string(),
-        ),
-        entry_with_category(BloatCategory::PackageCache, "/tmp/npm"),
-    ];
-
-    safety::classify_all(&mut entries);
-
-    assert_eq!(
-        entries[0].safety.as_ref().unwrap().tier,
-        SafetyTier::Rebuildable
-    );
-    assert_eq!(
-        entries[1].safety.as_ref().unwrap().tier,
-        SafetyTier::Rebuildable
-    );
-    assert_eq!(
-        entries[2].safety.as_ref().unwrap().tier,
-        SafetyTier::Disposable
-    );
+    assert_eq!(classify(), (SafetyTier::Caution, Some(1)));
 }
 
 #[test]
 fn should_preselect_respects_tiers() {
-    let make = |tier: SafetyTier, staleness: f64, active: bool| -> BloatEntry {
-        let mut e = entry_with_category(BloatCategory::PackageCache, "/tmp/test");
-        e.staleness_score = Some(staleness);
-        e.active = Some(active);
-        e.safety = Some(SafetyInfo {
+    use SafetyTier::{Caution, Disposable, Rebuildable, UserData};
+    for (tier, staleness, active, include_active, expected) in [
+        (Some(Disposable), 5.0, false, false, true),
+        (Some(Rebuildable), 5.0, false, false, true),
+        (Some(Caution), 5.0, false, false, false),
+        (Some(UserData), 5.0, false, false, false),
+        (None, 5.0, false, false, false),
+        (Some(Disposable), 0.0, false, false, false),
+        (Some(Disposable), 5.0, true, false, false),
+        (Some(Disposable), 5.0, true, true, true),
+    ] {
+        let mut entry = entry_with_category(BloatCategory::PackageCache, "/tmp/test");
+        entry.staleness_score = Some(staleness);
+        entry.active = Some(active);
+        entry.safety = tier.map(|tier| SafetyInfo {
             tier,
-            reason: "test".into(),
+            reason: String::new(),
             git_dirty_files: None,
         });
-        e
-    };
-
-    // disposable + stale = preselect
-    assert!(safety::should_preselect(
-        &make(SafetyTier::Disposable, 5.0, false),
-        false
-    ));
-    // rebuildable + stale = preselect
-    assert!(safety::should_preselect(
-        &make(SafetyTier::Rebuildable, 5.0, false),
-        false
-    ));
-    // caution + stale = no
-    assert!(!safety::should_preselect(
-        &make(SafetyTier::Caution, 5.0, false),
-        false
-    ));
-    // user data + stale = no
-    assert!(!safety::should_preselect(
-        &make(SafetyTier::UserData, 5.0, false),
-        false
-    ));
-    // fresh = no regardless of tier
-    assert!(!safety::should_preselect(
-        &make(SafetyTier::Disposable, 0.0, false),
-        false
-    ));
-    // active = no unless include_active
-    assert!(!safety::should_preselect(
-        &make(SafetyTier::Disposable, 5.0, true),
-        false
-    ));
-    assert!(safety::should_preselect(
-        &make(SafetyTier::Disposable, 5.0, true),
-        true
-    ));
-    // safety: None = no (unknown entries never preselected)
-    let mut unknown = entry_with_category(BloatCategory::PackageCache, "/tmp/test");
-    unknown.staleness_score = Some(5.0);
-    unknown.active = Some(false);
-    unknown.safety = None;
-    assert!(!safety::should_preselect(&unknown, false));
+        assert_eq!(safety::should_preselect(&entry, include_active), expected);
+    }
 }

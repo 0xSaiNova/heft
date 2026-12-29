@@ -149,6 +149,7 @@ mod tests {
         setup_legacy_schema(&conn);
 
         run_migrations(&conn).unwrap();
+        run_migrations(&conn).unwrap();
 
         // verify columns exist by inserting with them
         conn.execute(
@@ -161,15 +162,5 @@ mod tests {
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .unwrap();
         assert_eq!(version, CURRENT_VERSION);
-    }
-
-    #[test]
-    fn migration_is_idempotent() {
-        let conn = Connection::open_in_memory().unwrap();
-        setup_legacy_schema(&conn);
-
-        run_migrations(&conn).unwrap();
-        // running again should not error
-        run_migrations(&conn).unwrap();
     }
 }

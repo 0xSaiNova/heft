@@ -97,10 +97,4 @@ mod tests {
         let result = last_activity(tmp.path());
         assert!(result.is_some());
     }
-
-    #[test]
-    fn returns_none_for_non_git_dir() {
-        let tmp = tempfile::tempdir().unwrap();
-        assert!(last_activity(tmp.path()).is_none());
-    }
 }

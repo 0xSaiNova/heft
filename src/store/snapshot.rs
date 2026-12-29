@@ -395,17 +395,6 @@ mod tests {
     }
 
     #[test]
-    fn snapshot_totals_computed_correctly() {
-        let mut store = Store::open_in_memory().unwrap();
-        let entries = vec![make_entry("a", 1_000_000), make_entry("b", 2_000_000)];
-        let id = store.save_snapshot(&make_result(entries)).unwrap();
-
-        let snap = store.get_snapshot(id).unwrap().unwrap();
-        assert_eq!(snap.total_bytes, 3_000_000);
-        assert_eq!(snap.reclaimable_bytes, 3_000_000);
-    }
-
-    #[test]
     fn load_entries_roundtrip() {
         let mut store = Store::open_in_memory().unwrap();
         let entries = vec![
@@ -413,6 +402,10 @@ mod tests {
             make_entry("cargo", 2_000_000),
         ];
         let id = store.save_snapshot(&make_result(entries)).unwrap();
+
+        let snapshot = store.get_snapshot(id).unwrap().unwrap();
+        assert_eq!(snapshot.total_bytes, 2_500_000);
+        assert_eq!(snapshot.reclaimable_bytes, 2_500_000);
 
         let loaded = store.load_snapshot_entries(id).unwrap();
         let loaded: Vec<_> = loaded
@@ -429,20 +422,6 @@ mod tests {
     }
 
     #[test]
-    fn get_latest_returns_most_recent() {
-        let mut store = Store::open_in_memory().unwrap();
-        store
-            .save_snapshot(&make_result(vec![make_entry("old", 100)]))
-            .unwrap();
-        let latest_id = store
-            .save_snapshot(&make_result(vec![make_entry("new", 200)]))
-            .unwrap();
-
-        let latest = store.get_latest_snapshot().unwrap().unwrap();
-        assert_eq!(latest.id, latest_id);
-    }
-
-    #[test]
     fn multiple_snapshots_listed_desc() {
         let mut store = Store::open_in_memory().unwrap();
         let id1 = store
@@ -456,5 +435,6 @@ mod tests {
         assert_eq!(snapshots.len(), 2);
         assert_eq!(snapshots[0].id, id2);
         assert_eq!(snapshots[1].id, id1);
+        assert_eq!(store.get_latest_snapshot().unwrap().unwrap().id, id2);
     }
 }

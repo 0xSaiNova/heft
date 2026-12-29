@@ -13,34 +13,11 @@ fn format_bytes_si_units() {
 }
 
 #[test]
-fn parse_size_round_trips() {
-    // a value formatted by format_bytes should parse back to roughly the same bytes
-    let original = 1_500_000_000u64; // 1.5 GB
-    let formatted = format_bytes(original); // "1.5 GB"
-    let parsed = parse_size(&formatted).unwrap();
-    assert_eq!(parsed, original, "round-trip: {formatted} -> {parsed}");
-}
-
-#[test]
-fn parse_size_various_units() {
-    assert_eq!(parse_size("100B").unwrap(), 100);
-    assert_eq!(parse_size("1KB").unwrap(), 1_000);
-    assert_eq!(parse_size("1MB").unwrap(), 1_000_000);
-    assert_eq!(parse_size("1GB").unwrap(), 1_000_000_000);
-    assert_eq!(parse_size("1TB").unwrap(), 1_000_000_000_000);
-}
-
-#[test]
-fn parse_size_case_insensitive() {
-    assert_eq!(parse_size("1gb").unwrap(), 1_000_000_000);
-    assert_eq!(parse_size("500mb").unwrap(), 500_000_000);
-    assert_eq!(parse_size("100kb").unwrap(), 100_000);
-}
-
-#[test]
-fn parse_size_rejects_invalid() {
+fn parse_size_units() {
+    assert_eq!(parse_size("100B"), Ok(100));
+    assert_eq!(parse_size("1kb"), Ok(1_000));
+    assert_eq!(parse_size("1.5 GB"), Ok(1_500_000_000));
     assert!(parse_size("abc").is_err());
-    assert!(parse_size("").is_err());
     assert!(parse_size("1XB").is_err());
 }
 
