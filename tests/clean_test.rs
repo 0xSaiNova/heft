@@ -43,6 +43,7 @@ fn default_opts() -> CleanOptions {
         include_active: false,
         stale_only: false,
         safe_only: false,
+        include_volumes: false,
     }
 }
 
@@ -262,4 +263,24 @@ fn safe_only_keeps_caution_and_unclassified_entries() {
     assert!(!tmp.path().join("rebuildable").exists());
     assert!(tmp.path().join("caution").exists());
     assert!(tmp.path().join("unclassified").exists());
+}
+
+#[test]
+fn docker_volumes_need_explicit_opt_in() {
+    let mut volumes = entry_at(PathBuf::from("/tmp/unused"), Some(false), Some(5.0));
+    volumes.category = BloatCategory::ContainerData;
+    volumes.location = Location::Aggregate("Local Volumes".to_string());
+    let result = scan_result(vec![volumes]);
+
+    let skipped = clean::run(&result, CleanMode::DryRun, default_opts());
+    assert!(skipped.deleted.is_empty());
+    assert_eq!(skipped.bytes_freed, 0);
+
+    let opts = CleanOptions {
+        safe_only: true,
+        include_volumes: true,
+        ..default_opts()
+    };
+    let included = clean::run(&result, CleanMode::DryRun, opts);
+    assert_eq!(included.deleted.len(), 1);
 }

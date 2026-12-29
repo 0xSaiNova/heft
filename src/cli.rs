@@ -184,6 +184,10 @@ pub struct CleanArgs {
     #[arg(long, default_value_t = false)]
     pub include_caution: bool,
 
+    /// Also prune Docker volumes, which may hold data that cannot be rebuilt
+    #[arg(long, default_value_t = false)]
+    pub include_volumes: bool,
+
     /// Override the active use time window (e.g. "3d", "24h", "0s" to disable)
     #[arg(long)]
     pub active_window: Option<String>,

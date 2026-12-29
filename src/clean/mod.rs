@@ -33,6 +33,7 @@ pub struct CleanOptions {
     pub include_active: bool,
     pub stale_only: bool,
     pub safe_only: bool,
+    pub include_volumes: bool,
 }
 
 pub struct CleanResult {
@@ -84,16 +85,26 @@ pub fn run(result: &ScanResult, mode: CleanMode, opts: CleanOptions) -> CleanRes
             .partition(|entry| entry.active != Some(true))
     };
 
-    let (entries, skipped): (Vec<&&BloatEntry>, Vec<&&BloatEntry>) = entries
-        .into_iter()
-        .partition(|entry| !opts.safe_only || crate::safety::is_safe_tier(entry));
+    let (entries, skipped): (Vec<&&BloatEntry>, Vec<&&BloatEntry>) =
+        entries.into_iter().partition(|entry| {
+            if is_docker_volumes(&entry.location) {
+                opts.include_volumes
+            } else {
+                !opts.safe_only || crate::safety::is_safe_tier(entry)
+            }
+        });
     for entry in &skipped {
         let reason = entry
             .safety
             .as_ref()
             .map_or("not classified", |s| s.reason.as_str());
+        let flag = if is_docker_volumes(&entry.location) {
+            "--include-volumes"
+        } else {
+            "--include-caution"
+        };
         eprintln!(
-            "[skipped] {} ({reason}), needs --include-caution",
+            "[skipped] {} ({reason}), needs {flag}",
             location_display(&entry.location)
         );
     }
@@ -212,6 +223,10 @@ fn delete_entry(entry: &BloatEntry) -> Result<String, String> {
         Location::DockerObject(obj_id) => delete_docker_object(obj_id),
         Location::Aggregate(name) => delete_docker_aggregate(name),
     }
+}
+
+fn is_docker_volumes(location: &Location) -> bool {
+    matches!(location, Location::Aggregate(name) if name == "Local Volumes")
 }
 
 fn is_docker_aggregate(name: &str) -> bool {
