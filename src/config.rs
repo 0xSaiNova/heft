@@ -242,8 +242,7 @@ impl Config {
     pub fn from_bare_cli(roots: Option<Vec<PathBuf>>) -> Self {
         let file = load_file_config().unwrap_or_default();
         let platform = platform::detect();
-        let roots =
-            roots.unwrap_or_else(|| platform::home_dir().map(|h| vec![h]).unwrap_or_default());
+        let roots = resolve_roots(roots.as_deref(), file.scan.roots.as_deref());
         Config {
             roots,
             timeout: Duration::from_secs(file.scan.timeout.unwrap_or(30)),
