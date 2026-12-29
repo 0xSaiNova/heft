@@ -284,3 +284,22 @@ fn docker_volumes_need_explicit_opt_in() {
     let included = clean::run(&result, CleanMode::DryRun, opts);
     assert_eq!(included.deleted.len(), 1);
 }
+
+#[test]
+fn refuses_to_delete_through_parent_components() {
+    let tmp = tempfile::Builder::new()
+        .prefix("heft-clean")
+        .tempdir()
+        .unwrap();
+    let inside = tmp.path().join("inside");
+    let outside = tmp.path().join("outside");
+    fs::create_dir(&inside).unwrap();
+    fs::create_dir(&outside).unwrap();
+
+    let sneaky = inside.join("..").join("outside");
+    let result = scan_result(vec![entry_at(sneaky, Some(false), Some(5.0))]);
+    let cr = clean::run(&result, CleanMode::Execute, default_opts());
+
+    assert!(outside.exists());
+    assert!(cr.errors.iter().any(|e| e.contains("refusing")));
+}

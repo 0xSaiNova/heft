@@ -286,6 +286,16 @@ fn validate_deletion_path(path: &Path) -> Result<(), String> {
         ));
     }
 
+    if path
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err(format!(
+            "refusing to delete path containing '..': {} (security: could escape home)",
+            path.display()
+        ));
+    }
+
     // check if path is under home directory
     // note: using starts_with on the path directly, not canonicalizing
     // this avoids following symlinks and handles non-existent paths correctly
