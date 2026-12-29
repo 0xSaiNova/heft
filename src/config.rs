@@ -1,5 +1,5 @@
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use directories::BaseDirs;
@@ -195,6 +195,28 @@ pub struct Config {
     pub staleness: Option<StalenessConfig>,
 }
 
+fn expand_home(path: &Path, home: Option<&Path>) -> PathBuf {
+    match (path.strip_prefix("~"), home) {
+        (Ok(rest), Some(home)) => home.join(rest),
+        _ => path.to_path_buf(),
+    }
+}
+
+fn expand_all(paths: &[PathBuf]) -> Vec<PathBuf> {
+    let home = platform::home_dir();
+    paths
+        .iter()
+        .map(|p| expand_home(p, home.as_deref()))
+        .collect()
+}
+
+fn resolve_roots(cli: Option<&[PathBuf]>, file: Option<&[PathBuf]>) -> Vec<PathBuf> {
+    match cli.or(file) {
+        Some(roots) => expand_all(roots),
+        None => platform::home_dir().into_iter().collect(),
+    }
+}
+
 fn build_activity_config(file: &FileActivityConfig) -> ActivityConfig {
     let window = file
         .window
@@ -208,7 +230,7 @@ fn build_activity_config(file: &FileActivityConfig) -> ActivityConfig {
         check_processes: file.check_processes.unwrap_or(true),
         enable_git: file.enable_git.unwrap_or(true),
         enable_mtime: file.enable_mtime.unwrap_or(true),
-        protected_paths: file.protected_paths.clone().unwrap_or_default(),
+        protected_paths: expand_all(file.protected_paths.as_deref().unwrap_or_default()),
     }
 }
 
@@ -244,11 +266,7 @@ impl Config {
         let platform = platform::detect();
 
         // roots: CLI > file > home dir
-        let roots = args
-            .roots
-            .clone()
-            .or(file.scan.roots.clone())
-            .unwrap_or_else(|| platform::home_dir().map(|h| vec![h]).unwrap_or_default());
+        let roots = resolve_roots(args.roots.as_deref(), file.scan.roots.as_deref());
 
         // timeout: CLI > file > default 30s
         let timeout = args.timeout.or(file.scan.timeout).unwrap_or(30);
@@ -302,11 +320,7 @@ impl Config {
         let platform = platform::detect();
         let file = load_file_config().unwrap_or_default();
 
-        let roots = args
-            .roots
-            .clone()
-            .or(file.scan.roots)
-            .unwrap_or_else(|| platform::home_dir().map(|h| vec![h]).unwrap_or_default());
+        let roots = resolve_roots(args.roots.as_deref(), file.scan.roots.as_deref());
 
         let timeout = args.timeout.or(file.scan.timeout).unwrap_or(30);
         let verbose = if args.no_verbose {
@@ -386,6 +400,14 @@ mod tests {
         let example = example.split("```").next().unwrap();
         let file: FileConfig = toml::from_str(example).unwrap();
         assert_eq!(file.staleness.unwrap().brackets.len(), 5);
+    }
+
+    #[test]
+    fn expands_leading_tilde_only() {
+        let home = Path::new("/home/user");
+        let expand = |p: &str| expand_home(Path::new(p), Some(home));
+        assert_eq!(expand("~/code"), home.join("code"));
+        assert_eq!(expand("/srv/~/code"), PathBuf::from("/srv/~/code"));
     }
 
     // ── disabled_from_file ──────────────────────────────────────────────────
