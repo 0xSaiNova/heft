@@ -24,7 +24,7 @@ impl Detector for ProjectDetector {
     fn scan(&self, config: &Config) -> DetectorResult {
         let mut entries = Vec::new();
         let mut diagnostics = Vec::new();
-        let mut seen_projects: HashSet<PathBuf> = HashSet::new();
+        let mut seen_projects: HashSet<(PathBuf, String)> = HashSet::new();
 
         for root in &config.roots {
             if !root.exists() {
@@ -58,7 +58,7 @@ struct DiscoveredArtifact {
 fn scan_directory(
     root: &Path,
     entries: &mut Vec<BloatEntry>,
-    seen_projects: &mut HashSet<PathBuf>,
+    seen_projects: &mut HashSet<(PathBuf, String)>,
     diagnostics: &mut Vec<String>,
 ) {
     // phase 1: discover artifacts (fast — just stat calls and dir traversal)
@@ -93,12 +93,12 @@ fn scan_directory(
         if let Some(artifact) = detect_artifact(path, dir_name) {
             let project_root = path.parent().unwrap_or(path);
 
-            if project_root.ancestors().any(|a| seen_projects.contains(a)) {
+            if covered_by_outer_project(project_root, dir_name, seen_projects) {
                 seen_artifacts.insert(path.to_path_buf());
                 continue;
             }
 
-            seen_projects.insert(project_root.to_path_buf());
+            seen_projects.insert((project_root.to_path_buf(), dir_name.to_string()));
             seen_artifacts.insert(path.to_path_buf());
 
             discovered.push(DiscoveredArtifact {
@@ -165,6 +165,22 @@ fn scan_directory(
             }
         }
     }
+}
+
+fn covered_by_outer_project(
+    project_root: &Path,
+    kind: &str,
+    seen_projects: &HashSet<(PathBuf, String)>,
+) -> bool {
+    for dir in project_root.ancestors() {
+        if seen_projects.contains(&(dir.to_path_buf(), kind.to_string())) {
+            return true;
+        }
+        if dir.join(".git").exists() {
+            return false;
+        }
+    }
+    false
 }
 
 struct ArtifactType {

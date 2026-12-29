@@ -27,7 +27,7 @@ memory and timing benchmarks validate those features work correctly.
 
 ## ci
 
-runs on PRs and main branch. results in `target/criterion/`, view reports at `report/index.html`.
+run the Benchmark workflow manually from the Actions tab. results in `target/criterion/`, view reports at `report/index.html`.
 
 ## adding tests
 

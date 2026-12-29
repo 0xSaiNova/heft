@@ -32,6 +32,8 @@ pub struct CleanOptions {
     pub category_filter: Option<Vec<BloatCategory>>,
     pub include_active: bool,
     pub stale_only: bool,
+    pub safe_only: bool,
+    pub include_volumes: bool,
 }
 
 pub struct CleanResult {
@@ -82,6 +84,30 @@ pub fn run(result: &ScanResult, mode: CleanMode, opts: CleanOptions) -> CleanRes
             .iter()
             .partition(|entry| entry.active != Some(true))
     };
+
+    let (entries, skipped): (Vec<&&BloatEntry>, Vec<&&BloatEntry>) =
+        entries.into_iter().partition(|entry| {
+            if is_docker_volumes(&entry.location) {
+                opts.include_volumes
+            } else {
+                !opts.safe_only || crate::safety::is_safe_tier(entry)
+            }
+        });
+    for entry in &skipped {
+        let reason = entry
+            .safety
+            .as_ref()
+            .map_or("not classified", |s| s.reason.as_str());
+        let flag = if is_docker_volumes(&entry.location) {
+            "--include-volumes"
+        } else {
+            "--include-caution"
+        };
+        eprintln!(
+            "[skipped] {} ({reason}), needs {flag}",
+            location_display(&entry.location)
+        );
+    }
 
     // process based on mode - match once instead of per entry
     match mode {
@@ -199,6 +225,10 @@ fn delete_entry(entry: &BloatEntry) -> Result<String, String> {
     }
 }
 
+fn is_docker_volumes(location: &Location) -> bool {
+    matches!(location, Location::Aggregate(name) if name == "Local Volumes")
+}
+
 fn is_docker_aggregate(name: &str) -> bool {
     matches!(
         name,
@@ -252,6 +282,16 @@ fn validate_deletion_path(path: &Path) -> Result<(), String> {
     if !path.is_absolute() {
         return Err(format!(
             "refusing to delete relative path: {} (security: must be absolute)",
+            path.display()
+        ));
+    }
+
+    if path
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err(format!(
+            "refusing to delete path containing '..': {} (security: could escape home)",
             path.display()
         ));
     }

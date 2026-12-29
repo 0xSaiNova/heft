@@ -146,7 +146,7 @@ fn main() {
 
     match cli.command {
         None => {
-            let config = Config::from_bare_cli(cli.root.clone());
+            let config = Config::from_bare_cli(&cli);
             heft::default::run_default(&cli, config);
         }
         Some(Command::Scan(args)) => {
@@ -347,6 +347,8 @@ fn main() {
                 category_filter,
                 include_active: args.include_active,
                 stale_only: args.stale,
+                safe_only: mode != clean::CleanMode::Interactive && !args.include_caution,
+                include_volumes: args.include_volumes,
             };
             let clean_result = clean::run(&scan_result, mode, clean_opts);
 

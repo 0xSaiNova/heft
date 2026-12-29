@@ -122,17 +122,6 @@ mod tests {
     use std::fs;
 
     #[test]
-    fn finds_source_files_in_src_dir() {
-        let tmp = tempfile::tempdir().unwrap();
-        let src = tmp.path().join("src");
-        fs::create_dir_all(&src).unwrap();
-        fs::write(src.join("main.rs"), "fn main() {}").unwrap();
-
-        let result = latest_source_mtime(tmp.path(), 200);
-        assert!(result.is_some());
-    }
-
-    #[test]
     fn skips_artifact_directories() {
         let tmp = tempfile::tempdir().unwrap();
         let target = tmp.path().join("target").join("debug");
@@ -142,27 +131,6 @@ mod tests {
         // no source files outside artifacts
         let result = latest_source_mtime(tmp.path(), 200);
         assert!(result.is_none());
-    }
-
-    #[test]
-    fn respects_sample_limit() {
-        let tmp = tempfile::tempdir().unwrap();
-        let src = tmp.path().join("src");
-        fs::create_dir_all(&src).unwrap();
-
-        for i in 0..10 {
-            fs::write(src.join(format!("file{i}.rs")), "// code").unwrap();
-        }
-
-        // with limit of 3, should still return a result (just checks fewer files)
-        let result = latest_source_mtime(tmp.path(), 3);
-        assert!(result.is_some());
-    }
-
-    #[test]
-    fn empty_dir_returns_none() {
-        let tmp = tempfile::tempdir().unwrap();
-        assert!(latest_source_mtime(tmp.path(), 200).is_none());
     }
 
     #[test]

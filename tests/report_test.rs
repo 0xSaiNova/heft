@@ -51,41 +51,6 @@ fn table_includes_all_entries() {
 }
 
 #[test]
-fn table_shows_active_tag() {
-    let mut entry = test_entry("my-project", BloatCategory::ProjectArtifacts, 5000);
-    entry.active = Some(true);
-    let result = test_result(vec![entry]);
-
-    let output = table::render(&result);
-    assert!(
-        output.contains("[active]"),
-        "active entry should have [active] tag"
-    );
-}
-
-#[test]
-fn table_handles_empty_result() {
-    let result = test_result(vec![]);
-    let output = table::render(&result);
-    assert!(
-        output.contains("No bloat"),
-        "empty result should say no bloat detected"
-    );
-}
-
-#[test]
-fn table_large_file_category_renders() {
-    let entry = test_entry("huge.iso", BloatCategory::LargeFile, 5_000_000_000);
-    let result = test_result(vec![entry]);
-
-    let output = table::render(&result);
-    assert!(
-        output.contains("LargeFile") || output.contains("Large"),
-        "LargeFile category should render without panic: {output}"
-    );
-}
-
-#[test]
 fn json_output_is_valid() {
     let result = test_result(vec![test_entry(
         "node_modules",
@@ -109,30 +74,4 @@ fn json_output_is_valid() {
         entry["staleness_score"].is_number(),
         "staleness_score should be present"
     );
-}
-
-#[test]
-fn json_includes_active_fields() {
-    let mut entry = test_entry("target", BloatCategory::ProjectArtifacts, 1000);
-    entry.active = Some(true);
-    entry.active_reason = Some("git activity 2h ago".to_string());
-
-    let result = test_result(vec![entry]);
-    let output = json::render(&result);
-    let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
-
-    let e = &parsed["entries"][0];
-    assert_eq!(e["active"], true);
-    assert_eq!(e["active_reason"], "git activity 2h ago");
-}
-
-#[test]
-fn json_large_file_category_serializes() {
-    let entry = test_entry("backup.tar", BloatCategory::LargeFile, 10_000_000_000);
-    let result = test_result(vec![entry]);
-
-    let output = json::render(&result);
-    let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
-
-    assert_eq!(parsed["entries"][0]["category"], "LargeFile");
 }

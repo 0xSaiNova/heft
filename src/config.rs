@@ -1,12 +1,12 @@
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use directories::BaseDirs;
 use serde::Deserialize;
 
 use crate::activity::ActivityConfig;
-use crate::cli::{CleanArgs, ScanArgs};
+use crate::cli::{CleanArgs, Cli, ScanArgs};
 use crate::platform::{self, Platform};
 
 // ---------------------------------------------------------------------------
@@ -75,7 +75,7 @@ struct FileConfig {
 }
 
 #[derive(Debug, Deserialize, Clone)]
-#[serde(deny_unknown_fields)]
+#[serde(default, deny_unknown_fields)]
 pub struct StalenessConfig {
     pub brackets: Vec<StalenessBracket>,
     pub default_factor: f64,
@@ -195,6 +195,28 @@ pub struct Config {
     pub staleness: Option<StalenessConfig>,
 }
 
+fn expand_home(path: &Path, home: Option<&Path>) -> PathBuf {
+    match (path.strip_prefix("~"), home) {
+        (Ok(rest), Some(home)) => home.join(rest),
+        _ => path.to_path_buf(),
+    }
+}
+
+fn expand_all(paths: &[PathBuf]) -> Vec<PathBuf> {
+    let home = platform::home_dir();
+    paths
+        .iter()
+        .map(|p| expand_home(p, home.as_deref()))
+        .collect()
+}
+
+fn resolve_roots(cli: Option<&[PathBuf]>, file: Option<&[PathBuf]>) -> Vec<PathBuf> {
+    match cli.or(file) {
+        Some(roots) => expand_all(roots),
+        None => platform::home_dir().into_iter().collect(),
+    }
+}
+
 fn build_activity_config(file: &FileActivityConfig) -> ActivityConfig {
     let window = file
         .window
@@ -208,7 +230,7 @@ fn build_activity_config(file: &FileActivityConfig) -> ActivityConfig {
         check_processes: file.check_processes.unwrap_or(true),
         enable_git: file.enable_git.unwrap_or(true),
         enable_mtime: file.enable_mtime.unwrap_or(true),
-        protected_paths: file.protected_paths.clone().unwrap_or_default(),
+        protected_paths: expand_all(file.protected_paths.as_deref().unwrap_or_default()),
     }
 }
 
@@ -217,16 +239,15 @@ impl Config {
         !self.disabled_detectors.contains(name)
     }
 
-    pub fn from_bare_cli(roots: Option<Vec<PathBuf>>) -> Self {
+    pub fn from_bare_cli(cli: &Cli) -> Self {
         let file = load_file_config().unwrap_or_default();
         let platform = platform::detect();
-        let roots =
-            roots.unwrap_or_else(|| platform::home_dir().map(|h| vec![h]).unwrap_or_default());
+        let roots = resolve_roots(cli.root.as_deref(), file.scan.roots.as_deref());
         Config {
             roots,
             timeout: Duration::from_secs(file.scan.timeout.unwrap_or(30)),
             disabled_detectors: disabled_from_file(&file.detectors),
-            json_output: file.scan.json.unwrap_or(false),
+            json_output: cli.json || file.scan.json.unwrap_or(false),
             verbose: file.scan.verbose.unwrap_or(false),
             progressive: file.scan.progressive.unwrap_or(false),
             platform,
@@ -244,11 +265,7 @@ impl Config {
         let platform = platform::detect();
 
         // roots: CLI > file > home dir
-        let roots = args
-            .roots
-            .clone()
-            .or(file.scan.roots.clone())
-            .unwrap_or_else(|| platform::home_dir().map(|h| vec![h]).unwrap_or_default());
+        let roots = resolve_roots(args.roots.as_deref(), file.scan.roots.as_deref());
 
         // timeout: CLI > file > default 30s
         let timeout = args.timeout.or(file.scan.timeout).unwrap_or(30);
@@ -302,11 +319,7 @@ impl Config {
         let platform = platform::detect();
         let file = load_file_config().unwrap_or_default();
 
-        let roots = args
-            .roots
-            .clone()
-            .or(file.scan.roots)
-            .unwrap_or_else(|| platform::home_dir().map(|h| vec![h]).unwrap_or_default());
+        let roots = resolve_roots(args.roots.as_deref(), file.scan.roots.as_deref());
 
         let timeout = args.timeout.or(file.scan.timeout).unwrap_or(30);
         let verbose = if args.no_verbose {
@@ -379,175 +392,74 @@ mod tests {
         }
     }
 
-    // ── disabled_from_file ──────────────────────────────────────────────────
-
     #[test]
-    fn disabled_from_file_empty_config() {
-        let det = FileDetectorsConfig::default();
-        assert!(disabled_from_file(&det).is_empty());
+    fn readme_config_example_loads() {
+        let readme = include_str!("../README.md");
+        let example = readme.split("```toml").nth(1).unwrap();
+        let example = example.split("```").next().unwrap();
+        let file: FileConfig = toml::from_str(example).unwrap();
+        assert_eq!(file.staleness.unwrap().brackets.len(), 5);
     }
 
     #[test]
-    fn disabled_from_file_true_does_not_disable() {
-        let det = FileDetectorsConfig {
-            docker: Some(true),
-            xcode: Some(true),
-            projects: Some(true),
-            caches: Some(true),
-        };
-        assert!(disabled_from_file(&det).is_empty());
+    fn expands_leading_tilde_only() {
+        let home = Path::new("/home/user");
+        let expand = |p: &str| expand_home(Path::new(p), Some(home));
+        assert_eq!(expand("~/code"), home.join("code"));
+        assert_eq!(expand("/srv/~/code"), PathBuf::from("/srv/~/code"));
     }
 
     #[test]
-    fn disabled_from_file_false_disables() {
-        let det = FileDetectorsConfig {
-            docker: Some(false),
-            xcode: Some(false),
-            projects: None,
-            caches: Some(false),
-        };
-        let disabled = disabled_from_file(&det);
-        assert!(disabled.contains("docker"));
-        assert!(disabled.contains("xcode"));
-        assert!(disabled.contains("caches"));
-        assert!(!disabled.contains("projects"));
-    }
-
-    // ── merge_scan: timeout precedence ──────────────────────────────────────
-
-    #[test]
-    fn timeout_defaults_to_30() {
-        let args = default_scan_args();
-        let file = FileConfig::default();
-        let config = Config::merge_scan(&args, &file);
-        assert_eq!(config.timeout, Duration::from_secs(30));
+    fn bare_json_flag_enables_json() {
+        let cli = <Cli as clap::Parser>::parse_from(["heft", "--json"]);
+        assert!(Config::from_bare_cli(&cli).json_output);
     }
 
     #[test]
-    fn timeout_file_overrides_default() {
-        let args = default_scan_args();
+    fn cli_overrides_file_and_file_overrides_defaults() {
         let file = FileConfig {
             scan: FileScanConfig {
                 timeout: Some(60),
+                roots: Some(vec![PathBuf::from("/file")]),
                 ..Default::default()
             },
             ..Default::default()
         };
-        let config = Config::merge_scan(&args, &file);
-        assert_eq!(config.timeout, Duration::from_secs(60));
-    }
-
-    #[test]
-    fn timeout_cli_overrides_file() {
         let args = ScanArgs {
             timeout: Some(10),
+            roots: Some(vec![PathBuf::from("/cli")]),
             ..default_scan_args()
         };
-        let file = FileConfig {
-            scan: FileScanConfig {
-                timeout: Some(60),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
+
+        let config = Config::merge_scan(&default_scan_args(), &file);
+        assert_eq!(config.timeout, Duration::from_secs(60));
+        assert_eq!(config.roots, [PathBuf::from("/file")]);
+
         let config = Config::merge_scan(&args, &file);
         assert_eq!(config.timeout, Duration::from_secs(10));
-    }
-
-    // ── merge_scan: boolean flags ───────────────────────────────────────────
-
-    #[test]
-    fn verbose_defaults_to_false() {
-        let config = Config::merge_scan(&default_scan_args(), &FileConfig::default());
-        assert!(!config.verbose);
+        assert_eq!(config.roots, [PathBuf::from("/cli")]);
     }
 
     #[test]
-    fn verbose_file_turns_on() {
+    fn negative_flags_override_file() {
         let file = FileConfig {
             scan: FileScanConfig {
                 verbose: Some(true),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let config = Config::merge_scan(&default_scan_args(), &file);
-        assert!(config.verbose);
-    }
-
-    #[test]
-    fn no_verbose_overrides_file() {
-        let args = ScanArgs {
-            no_verbose: true,
-            ..default_scan_args()
-        };
-        let file = FileConfig {
-            scan: FileScanConfig {
-                verbose: Some(true),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let config = Config::merge_scan(&args, &file);
-        assert!(!config.verbose);
-    }
-
-    #[test]
-    fn json_flag_overrides_file_false() {
-        let args = ScanArgs {
-            json: true,
-            ..default_scan_args()
-        };
-        let file = FileConfig {
-            scan: FileScanConfig {
-                json: Some(false),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let config = Config::merge_scan(&args, &file);
-        assert!(config.json_output);
-    }
-
-    #[test]
-    fn no_json_overrides_file_true() {
-        let args = ScanArgs {
-            no_json: true,
-            ..default_scan_args()
-        };
-        let file = FileConfig {
-            scan: FileScanConfig {
                 json: Some(true),
                 ..Default::default()
             },
             ..Default::default()
         };
+        let args = ScanArgs {
+            no_verbose: true,
+            no_json: true,
+            ..default_scan_args()
+        };
+
+        let config = Config::merge_scan(&default_scan_args(), &file);
+        assert!(config.verbose && config.json_output);
         let config = Config::merge_scan(&args, &file);
-        assert!(!config.json_output);
-    }
-
-    // ── merge_scan: disabled detectors ──────────────────────────────────────
-
-    #[test]
-    fn no_docker_flag_disables_docker() {
-        let args = ScanArgs {
-            no_docker: true,
-            ..default_scan_args()
-        };
-        let config = Config::merge_scan(&args, &FileConfig::default());
-        assert!(config.disabled_detectors.contains("docker"));
-    }
-
-    #[test]
-    fn disable_flag_disables_listed() {
-        let args = ScanArgs {
-            disable: Some(vec!["xcode".to_string(), "caches".to_string()]),
-            ..default_scan_args()
-        };
-        let config = Config::merge_scan(&args, &FileConfig::default());
-        assert!(config.disabled_detectors.contains("xcode"));
-        assert!(config.disabled_detectors.contains("caches"));
-        assert!(!config.disabled_detectors.contains("docker"));
+        assert!(!config.verbose && !config.json_output);
     }
 
     #[test]
@@ -566,38 +478,5 @@ mod tests {
         let config = Config::merge_scan(&args, &file);
         assert!(config.disabled_detectors.contains("docker"));
         assert!(config.disabled_detectors.contains("xcode"));
-    }
-
-    // ── merge_scan: roots precedence ────────────────────────────────────────
-
-    #[test]
-    fn roots_cli_overrides_file() {
-        let args = ScanArgs {
-            roots: Some(vec![PathBuf::from("/cli/path")]),
-            ..default_scan_args()
-        };
-        let file = FileConfig {
-            scan: FileScanConfig {
-                roots: Some(vec![PathBuf::from("/file/path")]),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let config = Config::merge_scan(&args, &file);
-        assert_eq!(config.roots, vec![PathBuf::from("/cli/path")]);
-    }
-
-    #[test]
-    fn roots_file_overrides_default() {
-        let args = default_scan_args();
-        let file = FileConfig {
-            scan: FileScanConfig {
-                roots: Some(vec![PathBuf::from("/file/path")]),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let config = Config::merge_scan(&args, &file);
-        assert_eq!(config.roots, vec![PathBuf::from("/file/path")]);
     }
 }

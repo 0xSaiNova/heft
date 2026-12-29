@@ -1,8 +1,8 @@
 //! Summary renderer for the default heft flow.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use crate::scan::detector::{BloatCategory, BloatEntry};
+use crate::scan::detector::{BloatCategory, BloatEntry, Location};
 use crate::util::{format_age, format_bytes};
 
 pub fn print_summary(entries: &[BloatEntry]) {
@@ -54,7 +54,15 @@ pub fn print_summary(entries: &[BloatEntry]) {
         );
     }
 
-    let protected: Vec<&BloatEntry> = entries.iter().filter(|e| e.active == Some(true)).collect();
+    let mut seen = HashSet::new();
+    let protected: Vec<&BloatEntry> = entries
+        .iter()
+        .filter(|e| e.active == Some(true))
+        .filter(|e| match &e.location {
+            Location::FilesystemPath(path) => seen.insert((&e.name, path.parent())),
+            _ => true,
+        })
+        .collect();
     if !protected.is_empty() {
         let names: Vec<&str> = protected.iter().map(|e| e.name.as_str()).collect();
         println!(

@@ -13,10 +13,10 @@ pub mod mtime;
 pub mod process;
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use crate::scan::detector::{BloatEntry, Location};
+use crate::scan::detector::{BloatCategory, BloatEntry, Location};
 
 pub struct ActivityConfig {
     pub window: Duration,
@@ -45,6 +45,16 @@ pub struct ActivityResult {
     pub reason: Option<String>,
 }
 
+fn activity_root(entry: &BloatEntry) -> Option<&Path> {
+    let Location::FilesystemPath(path) = &entry.location else {
+        return None;
+    };
+    match entry.category {
+        BloatCategory::ProjectArtifacts | BloatCategory::LargeFile => path.parent(),
+        _ => Some(path),
+    }
+}
+
 /// Annotate scan entries with activity status.
 ///
 /// Deduplicates by project root so multiple entries from the same project
@@ -58,12 +68,10 @@ pub fn check(entries: &[BloatEntry], config: &ActivityConfig) -> Vec<ActivityRes
     // collect unique project roots
     let mut roots: Vec<PathBuf> = Vec::new();
     for entry in entries {
-        if let Location::FilesystemPath(ref path) = entry.location {
-            if let Some(parent) = path.parent() {
-                let root = parent.to_path_buf();
-                if !roots.contains(&root) && !root_results.contains_key(&root) {
-                    roots.push(root);
-                }
+        if let Some(root) = activity_root(entry) {
+            let root = root.to_path_buf();
+            if !roots.contains(&root) {
+                roots.push(root);
             }
         }
     }
@@ -162,34 +170,11 @@ pub fn check(entries: &[BloatEntry], config: &ActivityConfig) -> Vec<ActivityRes
 
     // map results back to entries
     for entry in entries {
-        match &entry.location {
-            Location::FilesystemPath(path) => {
-                if let Some(parent) = path.parent() {
-                    if let Some(result) = root_results.get(parent) {
-                        results.push(ActivityResult {
-                            active: result.active,
-                            reason: result.reason.clone(),
-                        });
-                    } else {
-                        results.push(ActivityResult {
-                            active: false,
-                            reason: None,
-                        });
-                    }
-                } else {
-                    results.push(ActivityResult {
-                        active: false,
-                        reason: None,
-                    });
-                }
-            }
-            _ => {
-                results.push(ActivityResult {
-                    active: false,
-                    reason: None,
-                });
-            }
-        }
+        let result = activity_root(entry).and_then(|root| root_results.get(root));
+        results.push(ActivityResult {
+            active: result.is_some_and(|r| r.active),
+            reason: result.and_then(|r| r.reason.clone()),
+        });
     }
 
     results
@@ -203,5 +188,31 @@ fn format_duration(d: Duration) -> String {
         format!("{}h", secs / 3600)
     } else {
         format!("{}d", secs / 86400)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn caches_are_not_judged_by_their_parent() {
+        let entry = |category| BloatEntry {
+            category,
+            name: String::new(),
+            location: Location::FilesystemPath(PathBuf::from("/home/user/.npm")),
+            size_bytes: 0,
+            reclaimable_bytes: 0,
+            last_modified: None,
+            cleanup_hint: None,
+            active: None,
+            active_reason: None,
+            staleness_score: None,
+            safety: None,
+        };
+        let cache = entry(BloatCategory::PackageCache);
+        let project = entry(BloatCategory::ProjectArtifacts);
+        assert_eq!(activity_root(&cache), Some(Path::new("/home/user/.npm")));
+        assert_eq!(activity_root(&project), Some(Path::new("/home/user")));
     }
 }
