@@ -75,7 +75,7 @@ struct FileConfig {
 }
 
 #[derive(Debug, Deserialize, Clone)]
-#[serde(deny_unknown_fields)]
+#[serde(default, deny_unknown_fields)]
 pub struct StalenessConfig {
     pub brackets: Vec<StalenessBracket>,
     pub default_factor: f64,
@@ -377,6 +377,15 @@ mod tests {
             no_progressive: false,
             sort: crate::cli::SortOrder::Size,
         }
+    }
+
+    #[test]
+    fn readme_config_example_loads() {
+        let readme = include_str!("../README.md");
+        let example = readme.split("```toml").nth(1).unwrap();
+        let example = example.split("```").next().unwrap();
+        let file: FileConfig = toml::from_str(example).unwrap();
+        assert_eq!(file.staleness.unwrap().brackets.len(), 5);
     }
 
     // ── disabled_from_file ──────────────────────────────────────────────────
