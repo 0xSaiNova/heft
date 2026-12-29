@@ -217,6 +217,13 @@ pub fn classify_all(entries: &mut [BloatEntry]) {
     }
 }
 
+pub fn is_safe_tier(entry: &BloatEntry) -> bool {
+    matches!(
+        entry.safety.as_ref().map(|s| &s.tier),
+        Some(SafetyTier::Disposable) | Some(SafetyTier::Rebuildable)
+    )
+}
+
 /// whether an entry should be pre-selected in the picker or included in --auto.
 /// only Tier 1 (Disposable) and Tier 2 (Rebuildable) stale items qualify.
 pub fn should_preselect(entry: &BloatEntry, include_active: bool) -> bool {
@@ -226,8 +233,5 @@ pub fn should_preselect(entry: &BloatEntry, include_active: bool) -> bool {
     if entry.staleness_score.unwrap_or(0.0) <= 0.0 {
         return false;
     }
-    matches!(
-        entry.safety.as_ref().map(|s| &s.tier),
-        Some(SafetyTier::Disposable) | Some(SafetyTier::Rebuildable)
-    )
+    is_safe_tier(entry)
 }

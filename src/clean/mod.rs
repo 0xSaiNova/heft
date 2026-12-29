@@ -32,6 +32,7 @@ pub struct CleanOptions {
     pub category_filter: Option<Vec<BloatCategory>>,
     pub include_active: bool,
     pub stale_only: bool,
+    pub safe_only: bool,
 }
 
 pub struct CleanResult {
@@ -82,6 +83,20 @@ pub fn run(result: &ScanResult, mode: CleanMode, opts: CleanOptions) -> CleanRes
             .iter()
             .partition(|entry| entry.active != Some(true))
     };
+
+    let (entries, skipped): (Vec<&&BloatEntry>, Vec<&&BloatEntry>) = entries
+        .into_iter()
+        .partition(|entry| !opts.safe_only || crate::safety::is_safe_tier(entry));
+    for entry in &skipped {
+        let reason = entry
+            .safety
+            .as_ref()
+            .map_or("not classified", |s| s.reason.as_str());
+        eprintln!(
+            "[skipped] {} ({reason}), needs --include-caution",
+            location_display(&entry.location)
+        );
+    }
 
     // process based on mode - match once instead of per entry
     match mode {

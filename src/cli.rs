@@ -180,6 +180,10 @@ pub struct CleanArgs {
     #[arg(long, default_value_t = false)]
     pub include_active: bool,
 
+    /// Let --yes delete caution items: uncommitted or non-git projects, Docker, IDE data
+    #[arg(long, default_value_t = false)]
+    pub include_caution: bool,
+
     /// Override the active use time window (e.g. "3d", "24h", "0s" to disable)
     #[arg(long)]
     pub active_window: Option<String>,

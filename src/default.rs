@@ -208,6 +208,7 @@ fn confirm_and_clean(entries: Vec<crate::scan::detector::BloatEntry>, include_ac
             category_filter: None,
             include_active,
             stale_only: false,
+            safe_only: false,
         };
         let result = clean::run(&selected, clean::CleanMode::Execute, opts);
         if !result.errors.is_empty() {

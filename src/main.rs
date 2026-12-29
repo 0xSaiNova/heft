@@ -347,6 +347,7 @@ fn main() {
                 category_filter,
                 include_active: args.include_active,
                 stale_only: args.stale,
+                safe_only: mode != clean::CleanMode::Interactive && !args.include_caution,
             };
             let clean_result = clean::run(&scan_result, mode, clean_opts);
 

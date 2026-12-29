@@ -2,6 +2,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use heft::clean::{self, CleanMode, CleanOptions};
+use heft::safety::{SafetyInfo, SafetyTier};
 use heft::scan::detector::{BloatCategory, BloatEntry, Location};
 use heft::scan::ScanResult;
 
@@ -41,6 +42,7 @@ fn default_opts() -> CleanOptions {
         category_filter: None,
         include_active: false,
         stale_only: false,
+        safe_only: false,
     }
 }
 
@@ -225,4 +227,39 @@ fn refuses_to_delete_outside_home() {
         "should refuse to delete path outside home: {:?}",
         cr.errors
     );
+}
+
+#[test]
+fn safe_only_keeps_caution_and_unclassified_entries() {
+    let tmp = tempfile::Builder::new()
+        .prefix("heft-clean")
+        .tempdir()
+        .unwrap();
+    let entry_with_tier = |name: &str, tier: Option<SafetyTier>| {
+        let dir = tmp.path().join(name);
+        fs::create_dir(&dir).unwrap();
+        let mut entry = entry_at(dir, Some(false), Some(5.0));
+        entry.safety = tier.map(|tier| SafetyInfo {
+            tier,
+            reason: "test".to_string(),
+            git_dirty_files: None,
+        });
+        entry
+    };
+    let result = scan_result(vec![
+        entry_with_tier("disposable", Some(SafetyTier::Disposable)),
+        entry_with_tier("rebuildable", Some(SafetyTier::Rebuildable)),
+        entry_with_tier("caution", Some(SafetyTier::Caution)),
+        entry_with_tier("unclassified", None),
+    ]);
+    let opts = CleanOptions {
+        safe_only: true,
+        ..default_opts()
+    };
+    clean::run(&result, CleanMode::Execute, opts);
+
+    assert!(!tmp.path().join("disposable").exists());
+    assert!(!tmp.path().join("rebuildable").exists());
+    assert!(tmp.path().join("caution").exists());
+    assert!(tmp.path().join("unclassified").exists());
 }
