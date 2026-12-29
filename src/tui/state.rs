@@ -60,7 +60,7 @@ impl AppState {
                 (*cat, *size, pct)
             })
             .collect();
-        categories.sort_by(|a, b| b.1.cmp(&a.1));
+        categories.sort_by_key(|cat| std::cmp::Reverse(cat.1));
 
         AppState {
             view: View::Category,

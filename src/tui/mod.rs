@@ -72,11 +72,7 @@ fn run_loop(
                     KeyCode::Char('k') | KeyCode::Up => state.move_up(),
                     KeyCode::Tab => state.switch_view(),
                     KeyCode::Char('?') => state.show_help = !state.show_help,
-                    KeyCode::Esc => {
-                        if state.show_help {
-                            state.show_help = false;
-                        }
-                    }
+                    KeyCode::Esc if state.show_help => state.show_help = false,
                     _ => {}
                 }
             }

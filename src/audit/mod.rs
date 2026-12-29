@@ -168,7 +168,7 @@ pub fn run(config: &AuditConfig) -> AuditResult {
         .filter(|(_, (size, _))| *size >= config.min_entry_size)
         .map(|(path, (size, cat))| (path, size, cat))
         .collect();
-    top_dirs.sort_by(|a, b| b.1.cmp(&a.1));
+    top_dirs.sort_by_key(|dir| std::cmp::Reverse(dir.1));
     top_dirs.truncate(20);
 
     // run activity checks on dev artifact directories
