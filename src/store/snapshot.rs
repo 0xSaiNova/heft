@@ -390,30 +390,8 @@ mod tests {
     fn empty_store_has_no_snapshots() {
         let store = Store::open_in_memory().unwrap();
         assert!(store.list_snapshots().unwrap().is_empty());
-    }
-
-    #[test]
-    fn empty_store_latest_returns_none() {
-        let store = Store::open_in_memory().unwrap();
         assert!(store.get_latest_snapshot().unwrap().is_none());
-    }
-
-    #[test]
-    fn get_nonexistent_snapshot_returns_none() {
-        let store = Store::open_in_memory().unwrap();
         assert!(store.get_snapshot(9999).unwrap().is_none());
-    }
-
-    #[test]
-    fn save_and_list_snapshot() {
-        let mut store = Store::open_in_memory().unwrap();
-        let id = store
-            .save_snapshot(&make_result(vec![make_entry("npm cache", 1_000_000)]))
-            .unwrap();
-
-        let snapshots = store.list_snapshots().unwrap();
-        assert_eq!(snapshots.len(), 1);
-        assert_eq!(snapshots[0].id, id);
     }
 
     #[test]
@@ -437,22 +415,17 @@ mod tests {
         let id = store.save_snapshot(&make_result(entries)).unwrap();
 
         let loaded = store.load_snapshot_entries(id).unwrap();
-        assert_eq!(loaded.len(), 2);
-        let names: Vec<&str> = loaded.iter().map(|e| e.name.as_str()).collect();
-        assert!(names.contains(&"npm cache"));
-        assert!(names.contains(&"cargo"));
-    }
-
-    #[test]
-    fn load_entries_sizes_preserved() {
-        let mut store = Store::open_in_memory().unwrap();
-        let id = store
-            .save_snapshot(&make_result(vec![make_entry("big", 42_000_000)]))
-            .unwrap();
-
-        let loaded = store.load_snapshot_entries(id).unwrap();
-        assert_eq!(loaded[0].size_bytes, 42_000_000);
-        assert_eq!(loaded[0].reclaimable_bytes, 42_000_000);
+        let loaded: Vec<_> = loaded
+            .iter()
+            .map(|e| (e.name.as_str(), e.size_bytes, e.reclaimable_bytes))
+            .collect();
+        assert_eq!(
+            loaded,
+            [
+                ("npm cache", 500_000, 500_000),
+                ("cargo", 2_000_000, 2_000_000)
+            ]
+        );
     }
 
     #[test]

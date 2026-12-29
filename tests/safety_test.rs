@@ -41,45 +41,18 @@ fn entry_with_category(category: BloatCategory, path: &str) -> BloatEntry {
 }
 
 #[test]
-fn package_cache_is_disposable() {
-    let entry = entry_with_category(BloatCategory::PackageCache, "/tmp/npm");
-    let info = safety::classify_safety(&entry);
-    assert_eq!(info.tier, SafetyTier::Disposable);
-}
-
-#[test]
-fn system_cache_is_disposable() {
-    let entry = entry_with_category(BloatCategory::SystemCache, "/tmp/cache");
-    let info = safety::classify_safety(&entry);
-    assert_eq!(info.tier, SafetyTier::Disposable);
-}
-
-#[test]
-fn container_data_is_caution() {
-    let entry = entry_with_category(BloatCategory::ContainerData, "/tmp/docker");
-    let info = safety::classify_safety(&entry);
-    assert_eq!(info.tier, SafetyTier::Caution);
-}
-
-#[test]
-fn ide_data_is_caution() {
-    let entry = entry_with_category(BloatCategory::IdeData, "/tmp/vscode");
-    let info = safety::classify_safety(&entry);
-    assert_eq!(info.tier, SafetyTier::Caution);
-}
-
-#[test]
-fn other_is_caution() {
-    let entry = entry_with_category(BloatCategory::Other, "/tmp/stuff");
-    let info = safety::classify_safety(&entry);
-    assert_eq!(info.tier, SafetyTier::Caution);
-}
-
-#[test]
-fn large_file_is_user_data() {
-    let entry = entry_with_category(BloatCategory::LargeFile, "/tmp/movie.iso");
-    let info = safety::classify_safety(&entry);
-    assert_eq!(info.tier, SafetyTier::UserData);
+fn categories_map_to_expected_tiers() {
+    for (category, tier) in [
+        (BloatCategory::PackageCache, SafetyTier::Disposable),
+        (BloatCategory::SystemCache, SafetyTier::Disposable),
+        (BloatCategory::ContainerData, SafetyTier::Caution),
+        (BloatCategory::IdeData, SafetyTier::Caution),
+        (BloatCategory::Other, SafetyTier::Caution),
+        (BloatCategory::LargeFile, SafetyTier::UserData),
+    ] {
+        let entry = entry_with_category(category, "/tmp/test");
+        assert_eq!(safety::classify_safety(&entry).tier, tier, "{category:?}");
+    }
 }
 
 #[test]

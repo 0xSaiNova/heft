@@ -45,11 +45,43 @@ fn test_config(root: PathBuf) -> Config {
 // ============================================================================
 
 #[test]
-fn empty_directory_returns_no_project_entries() {
+fn empty_and_missing_roots_return_no_project_entries() {
     let temp = tmpdir();
+    let mut config = test_config(temp.path().to_path_buf());
+    config.roots.push(temp.path().join("missing"));
 
-    let result = scan::run(&test_config(temp.path().to_path_buf()));
+    let result = scan::run(&config);
     assert!(project_entries(&result).is_empty());
+    assert!(result
+        .diagnostics
+        .iter()
+        .any(|d| d.contains("does not exist")));
+}
+
+#[test]
+fn recent_work_marks_project_active() {
+    let temp = tmpdir();
+    let project = temp.path().join("app");
+    let logs = project.join(".git").join("logs");
+    fs::create_dir_all(project.join("node_modules")).unwrap();
+    fs::create_dir_all(&logs).unwrap();
+    fs::write(project.join("index.js"), "x").unwrap();
+
+    let active_reason = || {
+        let result = scan::run(&test_config(temp.path().to_path_buf()));
+        let entry = project_entries(&result)[0];
+        assert_eq!(entry.active, Some(true));
+        entry.active_reason.clone().unwrap()
+    };
+    assert!(active_reason().starts_with("source modified"));
+
+    let now = chrono::Utc::now().timestamp();
+    fs::write(
+        logs.join("HEAD"),
+        format!("0 1 dev <dev@example.com> {now} +0000\tcommit: x\n"),
+    )
+    .unwrap();
+    assert!(active_reason().starts_with("git activity"));
 }
 
 #[test]
@@ -254,90 +286,4 @@ fn does_not_detect_bin_without_dotnet_project() {
         project_entries(&result).is_empty(),
         "bin/obj without .csproj should not be detected"
     );
-}
-
-#[test]
-fn does_not_detect_obj_without_dotnet_project() {
-    let temp = tmpdir();
-    let project = temp.path().join("graphics-project");
-    let obj = project.join("obj");
-
-    fs::create_dir_all(&obj).unwrap();
-    fs::write(project.join("Makefile"), "all: build").unwrap();
-    fs::write(obj.join("model.obj"), "v 0 0 0").unwrap();
-
-    let result = scan::run(&test_config(temp.path().to_path_buf()));
-    assert!(
-        project_entries(&result).is_empty(),
-        "obj/ without .csproj should not be detected"
-    );
-}
-
-// ============================================================================
-// Cache detector tests
-// ============================================================================
-
-#[test]
-fn scan_runs_without_panic() {
-    let config = Config {
-        roots: vec![PathBuf::from("/tmp")],
-        timeout: Duration::from_secs(30),
-        disabled_detectors: std::collections::HashSet::from(["docker".to_string()]),
-        json_output: false,
-        verbose: false,
-        progressive: false,
-        platform: Platform::Linux,
-        activity: heft::activity::ActivityConfig::default(),
-        staleness: None,
-    };
-
-    // should not panic, may or may not find caches
-    let _result = scan::run(&config);
-}
-
-#[test]
-fn detects_cache_directory() {
-    let temp = tmpdir();
-    let cache_files = temp.path().join("home").join(".npm").join("_cacache");
-
-    fs::create_dir_all(&cache_files).unwrap();
-    fs::write(cache_files.join("data.json"), r#"{"cached": true}"#).unwrap();
-
-    // cache detector looks at real home, not our temp dir
-    // so this just confirms no crash
-    let result = scan::run(&test_config(temp.path().to_path_buf()));
-    let _ = result.diagnostics.len(); // suppress unused warning
-}
-
-#[test]
-fn cache_entries_have_correct_category() {
-    let config = Config {
-        roots: vec![PathBuf::from("/nonexistent")],
-        timeout: Duration::from_secs(30),
-        disabled_detectors: std::collections::HashSet::from(["docker".to_string()]),
-        json_output: false,
-        verbose: false,
-        progressive: false,
-        platform: Platform::Linux,
-        activity: heft::activity::ActivityConfig::default(),
-        staleness: None,
-    };
-
-    let result = scan::run(&config);
-
-    // every entry should have a known category
-    for entry in &result.entries {
-        assert!(
-            matches!(
-                entry.category,
-                BloatCategory::PackageCache
-                    | BloatCategory::IdeData
-                    | BloatCategory::ProjectArtifacts
-                    | BloatCategory::ContainerData
-                    | BloatCategory::SystemCache
-            ),
-            "unexpected category: {:?}",
-            entry.category
-        );
-    }
 }

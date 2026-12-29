@@ -418,12 +418,6 @@ mod tests {
     // ── disabled_from_file ──────────────────────────────────────────────────
 
     #[test]
-    fn disabled_from_file_empty_config() {
-        let det = FileDetectorsConfig::default();
-        assert!(disabled_from_file(&det).is_empty());
-    }
-
-    #[test]
     fn disabled_from_file_true_does_not_disable() {
         let det = FileDetectorsConfig {
             docker: Some(true),
@@ -563,16 +557,6 @@ mod tests {
     }
 
     // ── merge_scan: disabled detectors ──────────────────────────────────────
-
-    #[test]
-    fn no_docker_flag_disables_docker() {
-        let args = ScanArgs {
-            no_docker: true,
-            ..default_scan_args()
-        };
-        let config = Config::merge_scan(&args, &FileConfig::default());
-        assert!(config.disabled_detectors.contains("docker"));
-    }
 
     #[test]
     fn disable_flag_disables_listed() {

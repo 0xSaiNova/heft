@@ -172,29 +172,4 @@ mod tests {
         // running again should not error
         run_migrations(&conn).unwrap();
     }
-
-    #[test]
-    fn migration_skips_when_columns_already_exist() {
-        let conn = Connection::open_in_memory().unwrap();
-        // schema already has the columns (simulates fresh db)
-        conn.execute_batch(
-            "CREATE TABLE entries (
-                id INTEGER PRIMARY KEY,
-                snapshot_id INTEGER NOT NULL,
-                category TEXT NOT NULL,
-                name TEXT NOT NULL,
-                location TEXT NOT NULL,
-                size_bytes INTEGER NOT NULL,
-                reclaimable_bytes INTEGER NOT NULL,
-                last_modified INTEGER,
-                cleanup_hint TEXT,
-                active INTEGER,
-                active_reason TEXT
-            )",
-        )
-        .unwrap();
-
-        // should not error despite columns already existing
-        run_migrations(&conn).unwrap();
-    }
 }

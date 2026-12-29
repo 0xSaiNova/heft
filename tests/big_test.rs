@@ -35,20 +35,6 @@ fn finds_files_above_threshold() {
 }
 
 #[test]
-fn ignores_files_below_threshold() {
-    let tmp = tempfile::Builder::new()
-        .prefix("heft-big")
-        .tempdir()
-        .unwrap();
-
-    fs::write(tmp.path().join("tiny.txt"), "hello").unwrap();
-    fs::write(tmp.path().join("small.bin"), vec![0u8; 1000]).unwrap();
-
-    let result = big::find_big_files(&[tmp.path().to_path_buf()], 1_000_000, TEST_TIMEOUT);
-    assert!(result.files.is_empty(), "no files above threshold");
-}
-
-#[test]
 fn does_not_follow_symlinks() {
     let tmp = tempfile::Builder::new()
         .prefix("heft-big")

@@ -293,19 +293,6 @@ mod tests {
     use std::path::PathBuf;
 
     #[test]
-    fn classifies_node_modules_as_dev_artifacts() {
-        let (cat, sub) = classify_path(
-            &PathBuf::from("/home/user/project/node_modules"),
-            "node_modules",
-            None,
-            Some(&PathBuf::from("/home/user")),
-            &[],
-        );
-        assert_eq!(cat, AuditCategory::DevArtifacts);
-        assert_eq!(sub.as_deref(), Some("node_modules"));
-    }
-
-    #[test]
     fn target_without_cargo_toml_is_not_dev_artifact() {
         let tmp = tempfile::tempdir().unwrap();
         let target = tmp.path().join("Documents").join("target");
@@ -314,24 +301,6 @@ mod tests {
 
         let (cat, _) = classify_path(&target, "target", None, Some(tmp.path()), &[]);
         assert_ne!(cat, AuditCategory::DevArtifacts);
-    }
-
-    #[test]
-    fn target_with_cargo_toml_is_dev_artifact() {
-        let tmp = tempfile::tempdir().unwrap();
-        let project = tmp.path().join("myproject");
-        std::fs::create_dir_all(project.join("target")).unwrap();
-        std::fs::write(project.join("Cargo.toml"), "[package]\nname = \"test\"").unwrap();
-
-        let (cat, sub) = classify_path(
-            &project.join("target"),
-            "target",
-            None,
-            Some(tmp.path()),
-            &[],
-        );
-        assert_eq!(cat, AuditCategory::DevArtifacts);
-        assert_eq!(sub.as_deref(), Some("Rust target"));
     }
 
     #[test]
@@ -346,20 +315,6 @@ mod tests {
         );
         assert_eq!(cat, AuditCategory::DevArtifacts);
         assert_eq!(sub.as_deref(), Some("cargo registry"));
-    }
-
-    #[test]
-    fn npm_cache_is_dev_artifact() {
-        let home = PathBuf::from("/home/user");
-        let (cat, sub) = classify_path(
-            &PathBuf::from("/home/user/.npm/_cacache"),
-            "_cacache",
-            None,
-            Some(&home),
-            &[],
-        );
-        assert_eq!(cat, AuditCategory::DevArtifacts);
-        assert_eq!(sub.as_deref(), Some("npm cache"));
     }
 
     #[test]

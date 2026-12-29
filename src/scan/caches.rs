@@ -524,107 +524,31 @@ mod tests {
     use super::*;
     use std::time::Duration;
 
-    fn locations(platform: Platform) -> Vec<CacheLocation> {
-        let home = PathBuf::from("/home/testuser");
-        let (locs, _) = get_cache_locations(&home, platform, Duration::from_secs(5));
-        locs
-    }
-
-    fn find<'a>(locs: &'a [CacheLocation], name: &str) -> Option<&'a CacheLocation> {
-        locs.iter().find(|l| l.name == name)
-    }
-
-    // ── android paths ────────────────────────────────────────────────────────
-
     #[test]
-    fn android_avd_path_present_on_linux() {
-        let locs = locations(Platform::Linux);
-        let avd = find(&locs, "android AVD images").unwrap();
-        assert_eq!(avd.path, PathBuf::from("/home/testuser/.android/avd"));
-        assert_eq!(avd.category, BloatCategory::IdeData);
-    }
+    fn cache_paths_per_platform() {
+        use BloatCategory::{IdeData, PackageCache};
+        use Platform::{Linux, MacOS, Windows};
 
-    #[test]
-    fn android_sdk_cache_path_present() {
-        let locs = locations(Platform::Linux);
-        let cache = find(&locs, "android SDK cache").unwrap();
-        assert_eq!(cache.path, PathBuf::from("/home/testuser/.android/cache"));
-    }
-
-    #[test]
-    fn android_sdk_path_linux() {
-        let locs = locations(Platform::Linux);
-        let sdk = find(&locs, "android SDK").unwrap();
-        assert_eq!(sdk.path, PathBuf::from("/home/testuser/Android/Sdk"));
-    }
-
-    #[test]
-    fn android_sdk_path_macos() {
-        let home = PathBuf::from("/Users/testuser");
-        let (locs, _) = get_cache_locations(&home, Platform::MacOS, Duration::from_secs(5));
-        let sdk = find(&locs, "android SDK").unwrap();
-        assert_eq!(
-            sdk.path,
-            PathBuf::from("/Users/testuser/Library/Android/sdk")
-        );
-    }
-
-    #[test]
-    fn android_sdk_path_windows() {
-        let home = PathBuf::from("C:\\Users\\testuser");
-        let (locs, _) = get_cache_locations(&home, Platform::Windows, Duration::from_secs(5));
-        let sdk = find(&locs, "android SDK").unwrap();
-        assert_eq!(
-            sdk.path,
-            PathBuf::from("C:\\Users\\testuser")
-                .join("AppData")
-                .join("Local")
-                .join("Android")
-                .join("Sdk")
-        );
-    }
-
-    // ── platform-specific paths ───────────────────────────────────────────────
-
-    #[test]
-    fn macos_pip_uses_library_caches() {
-        let home = PathBuf::from("/Users/testuser");
-        let (locs, _) = get_cache_locations(&home, Platform::MacOS, Duration::from_secs(5));
-        let pip = find(&locs, "pip cache").unwrap();
-        assert!(pip.path.to_string_lossy().contains("Library/Caches"));
-    }
-
-    #[test]
-    fn linux_pip_uses_dot_cache() {
-        let locs = locations(Platform::Linux);
-        let pip = find(&locs, "pip cache").unwrap();
-        assert!(pip.path.to_string_lossy().contains(".cache/pip"));
-    }
-
-    #[test]
-    fn macos_yarn_uses_library_caches() {
-        let home = PathBuf::from("/Users/testuser");
-        let (locs, _) = get_cache_locations(&home, Platform::MacOS, Duration::from_secs(5));
-        let yarn = find(&locs, "yarn cache").unwrap();
-        assert!(yarn.path.to_string_lossy().contains("Library/Caches"));
-    }
-
-    // ── categories ───────────────────────────────────────────────────────────
-
-    #[test]
-    fn all_android_entries_are_ide_data() {
-        let locs = locations(Platform::Linux);
-        for name in &["android AVD images", "android SDK cache", "android SDK"] {
-            let loc = find(&locs, name).unwrap();
-            assert_eq!(
-                loc.category,
-                BloatCategory::IdeData,
-                "{name} should be IdeData"
-            );
+        let home = Path::new("/home/testuser");
+        for (platform, name, path, category) in [
+            (Linux, "android AVD images", ".android/avd", IdeData),
+            (Linux, "android SDK cache", ".android/cache", IdeData),
+            (Linux, "android SDK", "Android/Sdk", IdeData),
+            (MacOS, "android SDK", "Library/Android/sdk", IdeData),
+            (Windows, "android SDK", "AppData/Local/Android/Sdk", IdeData),
+            (Linux, "pip cache", ".cache/pip", PackageCache),
+            (MacOS, "pip cache", "Library/Caches/pip", PackageCache),
+            (MacOS, "yarn cache", "Library/Caches/Yarn", PackageCache),
+            (Linux, "nuget cache", ".nuget/packages", PackageCache),
+            (MacOS, "nuget cache", ".nuget/packages", PackageCache),
+            (Windows, "nuget cache", ".nuget/packages", PackageCache),
+        ] {
+            let (locations, _) = get_cache_locations(home, platform, Duration::from_secs(5));
+            let found = locations.iter().find(|l| l.name == name).unwrap();
+            assert_eq!(found.path, home.join(path), "{name} on {platform:?}");
+            assert_eq!(found.category, category, "{name} on {platform:?}");
         }
     }
-
-    // ── wsl username resolution ───────────────────────────────────────────────
 
     #[test]
     fn wsl_username_errors_when_no_mount() {
@@ -634,19 +558,5 @@ mod tests {
         }
         let result = wsl_windows_username();
         assert!(result.is_err());
-    }
-
-    // ── nuget cache ───────────────────────────────────────────────────────────
-
-    #[test]
-    fn nuget_cache_present_on_all_platforms() {
-        for platform in [Platform::Linux, Platform::MacOS, Platform::Windows] {
-            let home = PathBuf::from("/home/testuser");
-            let (locs, _) = get_cache_locations(&home, platform, Duration::from_secs(5));
-            assert!(
-                find(&locs, "nuget cache").is_some(),
-                "nuget cache missing on {platform:?}"
-            );
-        }
     }
 }

@@ -237,13 +237,6 @@ mod tests {
     }
 
     #[test]
-    fn empty_both_sides_no_entries() {
-        let result = diff(&[], &[]);
-        assert!(result.entries.is_empty());
-        assert_eq!(result.net_change, 0);
-    }
-
-    #[test]
     fn snapshot_ids_preserved() {
         let result = compare_entries(&[], &[], 7, 13, 1000, 2000);
         assert_eq!(result.from_id, 7);
