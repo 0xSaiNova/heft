@@ -75,6 +75,24 @@ fn should_skip_path(path: &Path) -> bool {
     SKIP_PATHS.iter().any(|p| path.starts_with(p))
 }
 
+fn artifact_category(
+    dir: &Path,
+    cache: &mut HashMap<PathBuf, Option<AuditCategory>>,
+) -> Option<AuditCategory> {
+    if let Some(cached) = cache.get(dir) {
+        return *cached;
+    }
+    let category = dir
+        .parent()
+        .and_then(|parent| artifact_category(parent, cache))
+        .or_else(|| {
+            let name = dir.file_name()?.to_str()?;
+            dev_artifacts::classify(dir, name).map(|(category, _)| category)
+        });
+    cache.insert(dir.to_path_buf(), category);
+    category
+}
+
 /// Run a full disk audit.
 pub fn run(config: &AuditConfig) -> AuditResult {
     let start = std::time::Instant::now();
@@ -86,6 +104,7 @@ pub fn run(config: &AuditConfig) -> AuditResult {
     let mut inaccessible_bytes: u64 = 0;
     let mut errors: Vec<String> = Vec::new();
     let mut dir_sizes: HashMap<PathBuf, (u64, AuditCategory)> = HashMap::new();
+    let mut artifact_dirs: HashMap<PathBuf, Option<AuditCategory>> = HashMap::new();
 
     for root in &config.roots {
         // get the root device ID for mount boundary filtering
@@ -128,13 +147,19 @@ pub fn run(config: &AuditConfig) -> AuditResult {
                         let dir_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
                         let ext = path.extension().and_then(|e| e.to_str());
 
-                        let (category, _subcategory) = categories::classify_path(
-                            &path,
-                            dir_name,
-                            ext,
-                            home.as_deref(),
-                            &config.custom_rules,
-                        );
+                        let category = path
+                            .parent()
+                            .and_then(|dir| artifact_category(dir, &mut artifact_dirs))
+                            .unwrap_or_else(|| {
+                                categories::classify_path(
+                                    &path,
+                                    dir_name,
+                                    ext,
+                                    home.as_deref(),
+                                    &config.custom_rules,
+                                )
+                                .0
+                            });
 
                         *by_category.entry(category).or_insert(0) += size;
                         total_bytes += size;
